@@ -155,7 +155,7 @@ impl TuiApp {
                 };
 
                 Row::new(vec![
-                    Cell::from(p.frontend_id.clone()),
+                    Cell::from(p.frontend_id.to_string()),
                     Cell::from(p.title.clone()),
                     Cell::from(p.difficulty.clone()).style(difficulty_style),
                     Cell::from(
@@ -227,7 +227,7 @@ impl TuiApp {
         if !self.search_query.is_empty() {
             let query = self.search_query.to_lowercase();
             let matches_title = p.title.to_lowercase().contains(&query);
-            let matches_id = p.frontend_id.contains(&query);
+            let matches_id = p.frontend_id.to_string().contains(&query);
             return matches_title || matches_id;
         }
 
@@ -571,7 +571,7 @@ impl TuiApp {
             if let Some(index) = self.table_state.selected() {
                 if let Some(problem) = filtered.get(index) {
                     (
-                        problem.frontend_id.clone(),
+                        problem.frontend_id.to_string(),
                         problem.title_slug.clone(),
                         config.default_language.clone(),
                     )

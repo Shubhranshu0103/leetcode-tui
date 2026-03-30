@@ -46,7 +46,13 @@ mod integration_tests {
         assert!(!first.frontend_id.is_empty());
         assert!(!first.title.is_empty());
         assert!(!first.title_slug.is_empty());
-        assert!(["Easy", "Medium", "Hard"].contains(&first.difficulty.as_str()));
+        // V2 API returns difficulty as "EASY", "MEDIUM", "HARD" (uppercase)
+        assert!(
+            ["Easy", "Medium", "Hard", "EASY", "MEDIUM", "HARD"]
+                .contains(&first.difficulty.as_str()),
+            "Unexpected difficulty value: {}",
+            first.difficulty
+        );
     }
 
     #[tokio::test]

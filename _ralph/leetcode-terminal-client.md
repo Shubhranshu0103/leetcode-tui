@@ -1,61 +1,59 @@
-# Task: Leetcode Terminal Client
+# Task: LeetCode Terminal Client - API Migration to V2
 
 ## Context
 
-A fully functional terminal-based LeetCode client built in Rust with ratatui. Users can browse problems, read descriptions, edit solutions in their `$EDITOR`, submit code, and track progress — all without leaving the terminal.
+A terminal-based LeetCode client built with Rust and ratatui. The application allows users to browse, solve, and submit LeetCode problems directly from the terminal using an unofficial GraphQL API integration.
 
-LeetCode exposes an undocumented GraphQL endpoint at `https://leetcode.com/graphql` that authenticates via session cookies. This is a greenfield Rust project.
+**Current Issue**: LeetCode deprecated the `problemsetQuestionList` query and replaced it with `problemsetQuestionListV2`. The application currently fails with error 400 Bad Request because it still uses the old V1 query. The problem browser cannot load, making the application non-functional.
 
 ## Plan
 
-Plan 001: API-first development with layered architecture. Build and validate GraphQL client before TUI work.
+Plan 002: API Migration to V2 (supersedes Plan 001)
+Approach: Migrate the `get_problem_list` function from V1 to V2 GraphQL query. V2 uses `categorySlug: "all-code-essentials"` and returns data through `problemsetQuestionListV2.questions.data`. All other queries appear to still work.
 
 ## Steps to implement
 
-1. **Project scaffold** — Initialize Cargo workspace with crate structure. Add dependencies: ratatui, crossterm, reqwest, tokio, serde, serde_json, anyhow, thiserror, directories. Creates `leetcode-tui` binary crate and internal modules.
-   Spec requirement: Technical Stack, Configuration (file paths)
+1. **Migrate to problemsetQuestionListV2** — Update `get_problem_list` in `src/api/mod.rs` to use the V2 query.
+   - Change the GraphQL query string from `problemsetQuestionList` to `problemsetQuestionListV2`
+   - Add `categorySlug` parameter with value `"all-code-essentials"`
+   - Update variables to include `categorySlug`
+   - Update response parsing to handle the new nested data structure (`problemsetQuestionListV2.questions.data`)
+   - Update deserialization types (`ProblemSetQuestionListData`, `ProblemSetQuestionList`) to match V2 schema
+   - Ensure the `Problem` struct fields still deserialize correctly
+   - Spec requirement: API Layer - GraphQL client that authenticates and fetches problem list
 
-2. **Configuration and auth system** — Implement config storage at `~/.config/leetcode-tui/config.json` and session at `~/.config/leetcode-tui/session.json`. Add `leetcode-tui auth` CLI command to interactively set credentials (session cookie + CSRF token). Add validation that credentials exist before TUI starts.
-   Spec requirement: API Layer (auth), Configuration
+2. **Update integration tests** — Run `cargo test` to verify the V2 query works against the live API.
+   - Verify `test_get_problem_list` passes with valid credentials
+   - Check if other queries (`questionContent`, `questionEditorData`, etc.) still work
+   - Fix any additional issues if LeetCode changed other queries
+   - Spec requirement: API Layer - Integration tests that validate against live API
 
-3. **GraphQL API client with integration tests** — Build reqwest-based client for `leetcode.com/graphql`. Implement queries: `problemsetQuestionList`, `questionContent`, `questionEditorData`, `submitCode`, `submissionDetails`, `userProfileQuestions`. Add integration tests that validate against live API (skipped in CI). **Must complete before TUI work begins** per spec requirement.
-   Spec requirement: API Layer
-
-4. **Problem browser TUI** — Build paginated problem list with ratatui. Columns: number, title, difficulty, acceptance %, status. Implement filtering by difficulty/status, search by title/number (activated with `/`), sorting. Vim-style navigation: j/k to move, Enter to select, q to quit. State persistence for last viewed problem and filter state.
-   Spec requirement: Problem Browser
-
-5. **Problem detail view** — Render problem HTML description using `html2text` crate. Display title with difficulty badge, tags, constraints, examples. Keybindings: `o` opens problem in browser, `y` copies URL to clipboard, `e` opens solution file, Esc returns to browser.
-   Spec requirement: Problem View
-
-6. **Code editing integration** — Solution files stored at `~/.config/leetcode-tui/solutions/{problem_id}/{problem_slug}.{ext}`. On first open, fetch code stub from LeetCode via `questionEditorData` and populate file. Launch `$EDITOR` via std::process::Command, block until editor closes, return to TUI. Configurable default language with per-problem override.
-   Spec requirement: Code Editing
-
-7. **Submit and test flow** — Keybindings: `t` runs example test cases, `s` submits. Both actions send code via `submitCode` mutation and poll `submissionDetails` until complete. Display results: status (AC/WA/TLE/etc), runtime, memory, percentile. Show compilation/runtime errors inline in a popup or split pane.
-   Spec requirement: Submit & Test
-
-8. **Progress dashboard** — Add dashboard view accessible from browser via keybinding. Show: total solved by difficulty (Easy/Medium/Hard bar chart using ratatui widgets), recent submissions list, streak counter. Fetch data via `userProfileQuestions` query.
-   Spec requirement: Progress Dashboard
+3. **End-to-end validation** — Run the full application and verify it works.
+   - Run `cargo run -- auth` to verify auth still works (if needed)
+   - Run `cargo run` and verify problem browser loads correctly
+   - Test navigating to a problem detail view
+   - Test dashboard view with 'd' keybinding
+   - Spec requirement: All requirements (Problem Browser, Problem View, Dashboard)
 
 ## Backpressure — run after EVERY step
 
 After implementing each step, run these commands and fix any failures before moving to the next step:
 
-- `cargo build` — must compile with zero errors
-- `cargo test` — all tests must pass (unit and integration)
+- `cargo build` — must compile without errors
+- `cargo test` — all tests must pass (integration tests require valid LeetCode credentials; they skip gracefully if not available)
 - `cargo clippy -- -D warnings` — no lint warnings
-- `cargo fmt -- --check` — code must be formatted
-
-Note: For step 3, integration tests may fail against live API without valid credentials. This is expected in CI, but locally they should work with valid session credentials.
+- `cargo fmt -- --check` — code must be formatted correctly
 
 ## Completion criteria
 
 All of the following must be true:
-- All steps above are implemented
+- All 3 steps above are implemented
 - All backpressure checks pass with zero errors
+- `problemsetQuestionListV2` query returns valid problem data
+- Problem browser displays the list of problems correctly
+- Can navigate to problem detail view
+- Dashboard shows progress data
 - No placeholder or stub implementations — full implementations only
-- The binary can be built and run: `cargo run -- auth` should work
-- API client can fetch problem list and display a problem's content
-- TUI allows browsing problems, viewing details, and basic navigation
 
 ## Progress tracking
 

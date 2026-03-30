@@ -52,17 +52,18 @@ impl LeetCodeClient {
         Ok(request)
     }
 
-    /// Fetch the list of problems
+    /// Fetch the list of problems using V2 API
     pub async fn get_problem_list(&self, limit: i32, skip: i32) -> Result<Vec<Problem>> {
         let query = r#"
-            query problemsetQuestionList($limit: Int, $skip: Int) {
-                problemsetQuestionList(limit: $limit, skip: $skip) {
+            query problemsetQuestionListV2($limit: Int, $skip: Int, $categorySlug: String) {
+                problemsetQuestionListV2(limit: $limit, skip: $skip, categorySlug: $categorySlug) {
                     questions {
-                        frontendId
+                        id
+                        questionFrontendId
                         title
                         titleSlug
                         difficulty
-                        isPaidOnly
+                        paidOnly
                         acRate
                     }
                 }
@@ -72,6 +73,7 @@ impl LeetCodeClient {
         let variables = serde_json::json!({
             "limit": limit,
             "skip": skip,
+            "categorySlug": "all-code-essentials",
         });
 
         let response = self
@@ -90,7 +92,7 @@ impl LeetCodeClient {
             anyhow::bail!("API returned error status {}: {}", status, text);
         }
 
-        let data: GraphQLResponse<ProblemSetQuestionListData> =
+        let data: GraphQLResponse<ProblemSetQuestionListV2Data> =
             serde_json::from_str(&text).context("Failed to parse response")?;
 
         if let Some(errors) = data.errors {
@@ -100,7 +102,7 @@ impl LeetCodeClient {
         let questions = data
             .data
             .ok_or_else(|| anyhow::anyhow!("No data in response"))?
-            .problemset_question_list
+            .problemset_question_list_v2
             .questions;
 
         Ok(questions)
@@ -391,13 +393,13 @@ impl LeetCodeClient {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Problem {
-    #[serde(rename = "frontendId")]
+    #[serde(rename = "questionFrontendId")]
     pub frontend_id: String,
     pub title: String,
     #[serde(rename = "titleSlug")]
     pub title_slug: String,
     pub difficulty: String,
-    #[serde(rename = "isPaidOnly")]
+    #[serde(rename = "paidOnly")]
     pub is_paid_only: bool,
     #[serde(rename = "acRate")]
     pub ac_rate: Option<f64>,
@@ -548,13 +550,13 @@ struct GraphQLError {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct ProblemSetQuestionListData {
-    #[serde(rename = "problemsetQuestionList")]
-    problemset_question_list: ProblemSetQuestionList,
+struct ProblemSetQuestionListV2Data {
+    #[serde(rename = "problemsetQuestionListV2")]
+    problemset_question_list_v2: ProblemSetQuestionListV2,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct ProblemSetQuestionList {
+struct ProblemSetQuestionListV2 {
     questions: Vec<Problem>,
 }
 

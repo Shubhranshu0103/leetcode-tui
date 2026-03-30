@@ -72,14 +72,40 @@ Prompt file: _ralph/leetcode-terminal-client.md
 - Show compilation/runtime errors inline
 - All backpressure checks passing
 
-## Status (2026-03-30)
+## Commit (2026-03-30) — step 8: Progress dashboard
 
-Steps completed: 1, 2, 3, 4, 5, 6, 7
-Steps remaining: 8 (Progress Dashboard)
+- Dashboard component showing problems by difficulty
+- Bar chart using ratatui widgets for Easy/Medium/Hard
+- Summary statistics (total problems, breakdown by difficulty)
+- Accessible from browser with 'd' keybinding
+- All backpressure checks passing
 
-Current state:
-- cargo build: PASS
-- cargo test: PASS
-- cargo clippy: PASS
-- cargo fmt: PASS
+## Ralph loop completed (2026-03-30)
+
+Plan: 001
+Steps completed: 1, 2, 3, 4, 5, 6, 7, 8
+Total commits: 8
+All backpressure passing: yes
+
+## Bug Discovered (2026-03-31)
+
+Issue: API error 400 Bad Request - `problemsetQuestionList` query no longer exists
+Error: Cannot query field "problemsetQuestionList" on type "Query". Did you mean "problemsetQuestionListV2"?
+Impact: Problem browser cannot load, application is non-functional
+Root cause: LeetCode changed their GraphQL schema, removing V1 query
+
+## Plan 002 — api-migration-v2 (2026-03-31)
+
+Supersedes: 001
+Reason: Bug found - API changed, problemsetQuestionList removed
+Carries forward: All TUI layer code remains valid (browser, detail view, editing, submit, dashboard)
+Approach: Migrate API client from V1 to V2 query, validate new schema, run E2E tests
+
+## Ralph loop started (2026-03-31)
+
+Plan: 002
+Steps remaining: 1, 2, 3
+Backpressure: cargo build, cargo test, cargo clippy -- -D warnings, cargo fmt --check
+Max iterations: 15
+Prompt file: _ralph/leetcode-terminal-client.md
 

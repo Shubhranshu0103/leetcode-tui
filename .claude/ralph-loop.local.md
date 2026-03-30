@@ -2,9 +2,9 @@
 active: true
 iteration: 1
 session_id: 
-max_iterations: 0
-completion_promise: null
-started_at: "2026-03-30T16:52:19Z"
+max_iterations: 15
+completion_promise: "COMPLETE"
+started_at: "2026-03-30T19:25:21Z"
 ---
 
-@_ralph/leetcode-terminal-client.md
+leetcode-terminal-client API migration to V2
