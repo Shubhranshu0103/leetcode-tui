@@ -42,8 +42,8 @@ async fn main() -> Result<()> {
                 std::process::exit(1);
             }
 
-            let mut app = tui::TuiApp::new();
-            app.run()?;
+            let mut app = tui::TuiApp::new().context("Failed to initialize TUI")?;
+            app.run().await?;
         }
     }
 

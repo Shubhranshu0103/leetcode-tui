@@ -32,3 +32,10 @@ Prompt file: _ralph/leetcode-terminal-client.md
 - Authentication validation before TUI starts
 - All backpressure checks passing
 
+## Commit (2026-03-30) — step 3: GraphQL API client with integration tests
+
+- LeetCodeClient with all required GraphQL queries
+- Integration tests that validate against live API
+- Tests skip gracefully when no credentials available
+- All backpressure checks passing
+

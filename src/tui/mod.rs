@@ -1,14 +1,284 @@
 use anyhow::Result;
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+use ratatui::backend::CrosstermBackend;
+use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::widgets::{Block, Borders, Cell, Row, Table, TableState};
+use ratatui::Terminal;
+use std::io;
 
-pub struct TuiApp;
+use crate::api::{LeetCodeClient, Problem};
+use crate::config::ConfigManager;
+
+pub struct TuiApp {
+    client: LeetCodeClient,
+    problems: Vec<Problem>,
+    table_state: TableState,
+    search_query: String,
+    is_searching: bool,
+    filter_difficulty: Option<String>,
+    should_quit: bool,
+}
 
 impl TuiApp {
-    pub fn new() -> Self {
-        Self
+    pub fn new() -> Result<Self> {
+        let config_manager = ConfigManager::new()?;
+        let session = config_manager.load_session()?;
+        let client = LeetCodeClient::new(session)?;
+
+        Ok(Self {
+            client,
+            problems: Vec::new(),
+            table_state: TableState::default(),
+            search_query: String::new(),
+            is_searching: false,
+            filter_difficulty: None,
+            should_quit: false,
+        })
     }
 
-    pub fn run(&mut self) -> Result<()> {
-        // TUI will be implemented in later steps
+    pub async fn run(&mut self) -> Result<()> {
+        // Load problems
+        self.problems = self.client.get_problem_list(100, 0).await?;
+
+        if !self.problems.is_empty() {
+            self.table_state.select(Some(0));
+        }
+
+        // Setup terminal
+        enable_raw_mode()?;
+        let mut terminal = Terminal::new(CrosstermBackend::new(io::stderr()))?;
+        terminal.clear()?;
+
+        let result = self.run_loop(&mut terminal).await;
+
+        // Cleanup
+        disable_raw_mode()?;
+        terminal.show_cursor()?;
+
+        result
+    }
+
+    async fn run_loop<B: ratatui::backend::Backend>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+    ) -> Result<()> {
+        while !self.should_quit {
+            terminal.draw(|f| self.draw(f))?;
+
+            if event::poll(std::time::Duration::from_millis(50))? {
+                if let Event::Key(key) = event::read()? {
+                    if key.kind == KeyEventKind::Press {
+                        self.handle_key(key.code).await;
+                    }
+                }
+            }
+        }
         Ok(())
+    }
+
+    fn draw(&mut self, frame: &mut ratatui::Frame) {
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(0), Constraint::Length(3)])
+            .split(frame.area());
+
+        // Get status text first (doesn't borrow problems mutably)
+        let status_text = self.get_status_text();
+
+        // Build table rows
+        let rows: Vec<Row> = self
+            .get_filtered_problems()
+            .into_iter()
+            .map(|p| {
+                let difficulty_style = match p.difficulty.as_str() {
+                    "Easy" => Style::default().fg(Color::Green),
+                    "Medium" => Style::default().fg(Color::Yellow),
+                    "Hard" => Style::default().fg(Color::Red),
+                    _ => Style::default(),
+                };
+
+                Row::new(vec![
+                    Cell::from(p.frontend_id.clone()),
+                    Cell::from(p.title.clone()),
+                    Cell::from(p.difficulty.clone()).style(difficulty_style),
+                    Cell::from(
+                        p.ac_rate
+                            .map(|r| format!("{:.1}%", r))
+                            .unwrap_or_else(|| "-".to_string()),
+                    ),
+                ])
+            })
+            .collect();
+
+        let header = Row::new(vec!["#", "Title", "Difficulty", "Acceptance"])
+            .style(Style::default().add_modifier(Modifier::BOLD));
+
+        let table = Table::new(
+            rows,
+            [
+                Constraint::Length(6),
+                Constraint::Percentage(60),
+                Constraint::Length(10),
+                Constraint::Length(12),
+            ],
+        )
+        .header(header)
+        .block(Block::default().borders(Borders::ALL).title("Problems"))
+        .row_highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+
+        frame.render_stateful_widget(table, chunks[0], &mut self.table_state);
+
+        // Status bar
+        let status = Block::default()
+            .borders(Borders::ALL)
+            .title("Status")
+            .title_style(Style::default().add_modifier(Modifier::BOLD));
+
+        let status_paragraph = ratatui::widgets::Paragraph::new(status_text);
+        frame.render_widget(status_paragraph.block(status), chunks[1]);
+    }
+
+    fn get_status_text(&self) -> String {
+        if self.is_searching {
+            format!("Search: {}", self.search_query)
+        } else {
+            let filtered_count = self.get_filtered_problems_count();
+            let total_count = self.problems.len();
+            format!(
+                "{} of {} problems | j/k: navigate | Enter: select | /: search | q: quit",
+                filtered_count, total_count
+            )
+        }
+    }
+
+    fn get_filtered_problems_count(&self) -> usize {
+        self.problems
+            .iter()
+            .filter(|p| self.matches_filter(p))
+            .count()
+    }
+
+    fn matches_filter(&self, p: &Problem) -> bool {
+        // Difficulty filter
+        if let Some(ref diff) = self.filter_difficulty {
+            if &p.difficulty != diff {
+                return false;
+            }
+        }
+
+        // Search filter
+        if !self.search_query.is_empty() {
+            let query = self.search_query.to_lowercase();
+            let matches_title = p.title.to_lowercase().contains(&query);
+            let matches_id = p.frontend_id.contains(&query);
+            return matches_title || matches_id;
+        }
+
+        true
+    }
+
+    fn get_filtered_problems(&self) -> Vec<&Problem> {
+        self.problems
+            .iter()
+            .filter(|p| self.matches_filter(p))
+            .collect()
+    }
+
+    async fn handle_key(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Char('q') if !self.is_searching => {
+                self.should_quit = true;
+            }
+            KeyCode::Char('j') | KeyCode::Down if !self.is_searching => {
+                self.next_item();
+            }
+            KeyCode::Char('k') | KeyCode::Up if !self.is_searching => {
+                self.previous_item();
+            }
+            KeyCode::Char('/') if !self.is_searching => {
+                self.is_searching = true;
+                self.search_query.clear();
+            }
+            KeyCode::Esc if self.is_searching => {
+                self.is_searching = false;
+                self.search_query.clear();
+                self.reset_selection();
+            }
+            KeyCode::Enter if self.is_searching => {
+                self.is_searching = false;
+                self.reset_selection();
+            }
+            KeyCode::Char(c) if self.is_searching => {
+                self.search_query.push(c);
+                self.reset_selection();
+            }
+            KeyCode::Backspace if self.is_searching => {
+                self.search_query.pop();
+                self.reset_selection();
+            }
+            KeyCode::Char('e') | KeyCode::Char('1') | KeyCode::Char('2') if !self.is_searching => {
+                // Toggle difficulty filter
+                self.filter_difficulty = match key {
+                    KeyCode::Char('e') => Some("Easy".to_string()),
+                    KeyCode::Char('1') => None,
+                    KeyCode::Char('2') => Some("Medium".to_string()),
+                    _ => None,
+                };
+                self.reset_selection();
+            }
+            KeyCode::Char('3') if !self.is_searching => {
+                self.filter_difficulty = Some("Hard".to_string());
+                self.reset_selection();
+            }
+            _ => {}
+        }
+    }
+
+    fn next_item(&mut self) {
+        let filtered = self.get_filtered_problems();
+        if filtered.is_empty() {
+            return;
+        }
+
+        let i = match self.table_state.selected() {
+            Some(i) => {
+                if i >= filtered.len() - 1 {
+                    0
+                } else {
+                    i + 1
+                }
+            }
+            None => 0,
+        };
+        self.table_state.select(Some(i));
+    }
+
+    fn previous_item(&mut self) {
+        let filtered = self.get_filtered_problems();
+        if filtered.is_empty() {
+            return;
+        }
+
+        let i = match self.table_state.selected() {
+            Some(i) => {
+                if i == 0 {
+                    filtered.len() - 1
+                } else {
+                    i - 1
+                }
+            }
+            None => 0,
+        };
+        self.table_state.select(Some(i));
+    }
+
+    fn reset_selection(&mut self) {
+        if !self.get_filtered_problems().is_empty() {
+            self.table_state.select(Some(0));
+        } else {
+            self.table_state.select(None);
+        }
     }
 }
