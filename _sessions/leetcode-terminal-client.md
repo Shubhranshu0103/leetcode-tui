@@ -18,3 +18,17 @@ Backpressure: cargo build, cargo test, cargo clippy, cargo fmt --check
 Max iterations: 40
 Prompt file: _ralph/leetcode-terminal-client.md
 
+## Commit (2026-03-30) — step 1: Project scaffold
+
+- Initialized Cargo project with all required dependencies
+- Created module structure: api/, config/, tui/
+- All backpressure checks passing
+
+## Commit (2026-03-30) — step 2: Configuration and auth system
+
+- Config storage at ~/.config/leetcode-tui/ (macOS: ~/Library/Application Support/leetcode-tui/)
+- Session storage with session.json
+- `leetcode-tui auth` command for interactive credential setup
+- Authentication validation before TUI starts
+- All backpressure checks passing
+
