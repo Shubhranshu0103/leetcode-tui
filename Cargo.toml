@@ -1,0 +1,36 @@
+[package]
+name = "leetcode-tui"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# TUI
+ratatui = "0.29"
+crossterm = "0.28"
+
+# Async HTTP
+tokio = { version = "1.0", features = ["full"] }
+reqwest = { version = "0.12", features = ["json", "cookies"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Error handling
+anyhow = "1.0"
+thiserror = "2.0"
+
+# Configuration paths
+directories = "6.0"
+
+# CLI
+clap = { version = "4.5", features = ["derive"] }
+
+# HTML to text
+html2text = "0.13"
+
+# Clipboard
+arboard = "3.4"
+
+# URL opening
+open = "5.3"
