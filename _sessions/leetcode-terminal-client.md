@@ -63,10 +63,19 @@ Prompt file: _ralph/leetcode-terminal-client.md
 - Language extension mapping for 20+ languages
 - All backpressure checks passing
 
+## Commit (2026-03-30) — step 7: Submit and test flow
+
+- 't' to run test cases, 's' to submit code
+- SubmissionView component for displaying results
+- Polling for submission details until complete
+- Display: status (AC/WA/TLE/etc), runtime, memory, percentile
+- Show compilation/runtime errors inline
+- All backpressure checks passing
+
 ## Status (2026-03-30)
 
-Steps completed: 1, 2, 3, 4, 5, 6
-Steps remaining: 7 (Submit & Test), 8 (Progress Dashboard)
+Steps completed: 1, 2, 3, 4, 5, 6, 7
+Steps remaining: 8 (Progress Dashboard)
 
 Current state:
 - cargo build: PASS

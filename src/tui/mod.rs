@@ -12,8 +12,10 @@ use crate::api::{LeetCodeClient, Problem, ProblemContent};
 use crate::config::ConfigManager;
 use std::process::Command;
 
+mod dashboard;
 mod problem_view;
 mod submission_view;
+use dashboard::Dashboard;
 use problem_view::ProblemView;
 use submission_view::SubmissionView;
 
@@ -23,6 +25,7 @@ enum AppState {
     ProblemDetail,
     Submitting,
     SubmissionResult,
+    Dashboard,
 }
 
 pub struct TuiApp {
@@ -37,6 +40,7 @@ pub struct TuiApp {
     current_problem: Option<ProblemContent>,
     problem_view: Option<ProblemView>,
     submission_view: Option<SubmissionView>,
+    dashboard: Option<Dashboard>,
 }
 
 impl TuiApp {
@@ -57,6 +61,7 @@ impl TuiApp {
             current_problem: None,
             problem_view: None,
             submission_view: None,
+            dashboard: None,
         })
     }
 
@@ -118,6 +123,11 @@ impl TuiApp {
             AppState::SubmissionResult => {
                 if let Some(ref mut view) = self.submission_view {
                     view.draw(frame, frame.area());
+                }
+            }
+            AppState::Dashboard => {
+                if let Some(ref dashboard) = self.dashboard {
+                    dashboard.draw(frame, frame.area());
                 }
             }
         }
@@ -192,7 +202,7 @@ impl TuiApp {
             let filtered_count = self.get_filtered_problems_count();
             let total_count = self.problems.len();
             format!(
-                "{} of {} problems | j/k: navigate | Enter: select | /: search | q: quit",
+                "{} of {} | j/k: navigate | Enter: select | /: search | d: dashboard | q: quit",
                 filtered_count, total_count
             )
         }
@@ -237,6 +247,19 @@ impl TuiApp {
             AppState::ProblemDetail => self.handle_problem_key(key).await,
             AppState::SubmissionResult => self.handle_submission_key(key),
             AppState::Submitting => {} // Ignore keys while submitting
+            AppState::Dashboard => self.handle_dashboard_key(key),
+        }
+    }
+
+    fn handle_dashboard_key(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Char('q') => {
+                self.should_quit = true;
+            }
+            KeyCode::Char('b') | KeyCode::Esc => {
+                self.state = AppState::Browser;
+            }
+            _ => {}
         }
     }
 
@@ -309,6 +332,10 @@ impl TuiApp {
             KeyCode::Char('3') if !self.is_searching => {
                 self.filter_difficulty = Some("Hard".to_string());
                 self.reset_selection();
+            }
+            KeyCode::Char('d') if !self.is_searching => {
+                self.dashboard = Some(Dashboard::new(self.problems.clone()));
+                self.state = AppState::Dashboard;
             }
             _ => {}
         }
