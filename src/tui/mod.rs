@@ -10,6 +10,7 @@ use std::io;
 
 use crate::api::{LeetCodeClient, Problem, ProblemContent};
 use crate::config::ConfigManager;
+use std::process::Command;
 
 mod problem_view;
 use problem_view::ProblemView;
@@ -306,7 +307,7 @@ impl TuiApp {
                 }
             }
             KeyCode::Char('e') => {
-                // Open in editor - will be implemented in step 6
+                self.open_in_editor().await;
             }
             _ => {}
         }
@@ -372,6 +373,102 @@ impl TuiApp {
             self.table_state.select(Some(0));
         } else {
             self.table_state.select(None);
+        }
+    }
+
+    async fn open_in_editor(&mut self) {
+        // Get the config to determine editor and language
+        let config_manager = match ConfigManager::new() {
+            Ok(cm) => cm,
+            Err(e) => {
+                eprintln!("Failed to load config: {}", e);
+                return;
+            }
+        };
+
+        let config = match config_manager.load_config() {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("Failed to load config: {}", e);
+                return;
+            }
+        };
+
+        // Get the editor from env or config
+        let editor = std::env::var("EDITOR")
+            .ok()
+            .or(config.editor)
+            .unwrap_or_else(|| "vim".to_string());
+
+        // Get the problem slug and ID from the problem view or current problem
+        let (problem_id, problem_slug, lang) = if let Some(ref view) = self.problem_view {
+            let content = view.get_content();
+            (
+                content.question_id.clone(),
+                content.title_slug.clone(),
+                config.default_language.clone(),
+            )
+        } else {
+            // Get from browser selection
+            let filtered = self.get_filtered_problems();
+            if let Some(index) = self.table_state.selected() {
+                if let Some(problem) = filtered.get(index) {
+                    (
+                        problem.frontend_id.clone(),
+                        problem.title_slug.clone(),
+                        config.default_language.clone(),
+                    )
+                } else {
+                    return;
+                }
+            } else {
+                return;
+            }
+        };
+
+        // Fetch editor data to get code stub if file doesn't exist
+        let editor_data = match self.client.get_editor_data(&problem_slug).await {
+            Ok(data) => data,
+            Err(e) => {
+                eprintln!("Failed to fetch editor data: {}", e);
+                return;
+            }
+        };
+
+        // Get code stub for the selected language
+        let code_stub = editor_data.get_code_snippet(&lang).map(|s| s.to_string());
+
+        // Ensure solution file exists (create with stub if needed)
+        let solution_path = match config_manager.ensure_solution_file(
+            &problem_id,
+            &problem_slug,
+            &lang,
+            code_stub.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(e) => {
+                eprintln!("Failed to ensure solution file: {}", e);
+                return;
+            }
+        };
+
+        // Restore terminal before launching editor
+        let _ = disable_raw_mode();
+
+        // Launch editor
+        let status = Command::new(&editor).arg(&solution_path).status();
+
+        // Restore TUI mode
+        let _ = enable_raw_mode();
+
+        match status {
+            Ok(exit_status) if exit_status.success() => {}
+            Ok(exit_status) => {
+                eprintln!("Editor exited with status: {:?}", exit_status.code());
+            }
+            Err(e) => {
+                eprintln!("Failed to launch editor '{}': {}", editor, e);
+            }
         }
     }
 }

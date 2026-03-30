@@ -76,6 +76,46 @@ impl ConfigManager {
         self.config_dir.join("solutions")
     }
 
+    pub fn solution_path(&self, problem_id: &str, problem_slug: &str, language: &str) -> PathBuf {
+        let ext = language_to_extension(language);
+        self.solutions_dir()
+            .join(problem_id)
+            .join(format!("{}.{}", problem_slug, ext))
+    }
+
+    pub fn ensure_solution_file(
+        &self,
+        problem_id: &str,
+        problem_slug: &str,
+        language: &str,
+        code_stub: Option<&str>,
+    ) -> Result<PathBuf> {
+        let problem_dir = self.solutions_dir().join(problem_id);
+        fs::create_dir_all(&problem_dir)
+            .with_context(|| format!("Failed to create directory: {}", problem_dir.display()))?;
+
+        let ext = language_to_extension(language);
+        let solution_path = problem_dir.join(format!("{}.{}", problem_slug, ext));
+
+        // Only create file if it doesn't exist and we have a stub
+        if !solution_path.exists() {
+            if let Some(stub) = code_stub {
+                fs::write(&solution_path, stub).with_context(|| {
+                    format!("Failed to write solution file: {}", solution_path.display())
+                })?;
+            } else {
+                fs::write(&solution_path, "").with_context(|| {
+                    format!(
+                        "Failed to create solution file: {}",
+                        solution_path.display()
+                    )
+                })?;
+            }
+        }
+
+        Ok(solution_path)
+    }
+
     pub fn load_config(&self) -> Result<Config> {
         let path = self.config_path();
         if !path.exists() {
@@ -116,5 +156,37 @@ impl ConfigManager {
         fs::write(&path, contents)
             .with_context(|| format!("Failed to write session to {}", path.display()))?;
         Ok(())
+    }
+}
+
+fn language_to_extension(language: &str) -> &'static str {
+    match language.to_lowercase().as_str() {
+        "rust" => "rs",
+        "python" => "py",
+        "python3" => "py",
+        "java" => "java",
+        "cpp" | "c++" => "cpp",
+        "c" => "c",
+        "javascript" | "js" => "js",
+        "typescript" | "ts" => "ts",
+        "go" => "go",
+        "ruby" => "rb",
+        "kotlin" => "kt",
+        "swift" => "swift",
+        "php" => "php",
+        "csharp" | "c#" => "cs",
+        "scala" => "scala",
+        "r" => "r",
+        "dart" => "dart",
+        "elixir" => "ex",
+        "erlang" => "erl",
+        "haskell" => "hs",
+        "clojure" => "clj",
+        "julia" => "jl",
+        "lua" => "lua",
+        "perl" => "pl",
+        "sql" => "sql",
+        "bash" => "sh",
+        _ => "txt",
     }
 }

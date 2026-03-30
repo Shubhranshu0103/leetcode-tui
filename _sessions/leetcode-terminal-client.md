@@ -46,3 +46,11 @@ Prompt file: _ralph/leetcode-terminal-client.md
 - Search and difficulty filter
 - All backpressure checks passing
 
+## Commit (2026-03-30) — step 5: Problem detail view
+
+- ProblemView component for rendering problem HTML description
+- Header with problem number, title, difficulty badge, category
+- Scrollable content with scrollbar
+- Footer with keybindings: j/k scroll, o open browser, y copy URL, e open editor, b back
+- All backpressure checks passing
+

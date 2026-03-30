@@ -26,6 +26,10 @@ impl ProblemView {
         }
     }
 
+    pub fn get_content(&self) -> &ProblemContent {
+        &self.content
+    }
+
     pub fn scroll_up(&mut self, amount: usize) {
         self.scroll_offset = self.scroll_offset.saturating_sub(amount);
     }
