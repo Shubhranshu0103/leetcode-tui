@@ -13,12 +13,16 @@ use crate::config::ConfigManager;
 use std::process::Command;
 
 mod problem_view;
+mod submission_view;
 use problem_view::ProblemView;
+use submission_view::SubmissionView;
 
 #[derive(Clone, Copy, PartialEq)]
 enum AppState {
     Browser,
     ProblemDetail,
+    Submitting,
+    SubmissionResult,
 }
 
 pub struct TuiApp {
@@ -32,6 +36,7 @@ pub struct TuiApp {
     state: AppState,
     current_problem: Option<ProblemContent>,
     problem_view: Option<ProblemView>,
+    submission_view: Option<SubmissionView>,
 }
 
 impl TuiApp {
@@ -51,6 +56,7 @@ impl TuiApp {
             state: AppState::Browser,
             current_problem: None,
             problem_view: None,
+            submission_view: None,
         })
     }
 
@@ -99,6 +105,18 @@ impl TuiApp {
             AppState::Browser => self.draw_browser(frame),
             AppState::ProblemDetail => {
                 if let Some(ref mut view) = self.problem_view {
+                    view.draw(frame, frame.area());
+                }
+            }
+            AppState::Submitting => {
+                // Show loading indicator
+                let loading = ratatui::widgets::Paragraph::new("Submitting...")
+                    .block(Block::default().borders(Borders::ALL).title("Submit"))
+                    .style(Style::default().fg(Color::Yellow));
+                frame.render_widget(loading, frame.area());
+            }
+            AppState::SubmissionResult => {
+                if let Some(ref mut view) = self.submission_view {
                     view.draw(frame, frame.area());
                 }
             }
@@ -217,6 +235,29 @@ impl TuiApp {
         match self.state {
             AppState::Browser => self.handle_browser_key(key).await,
             AppState::ProblemDetail => self.handle_problem_key(key).await,
+            AppState::SubmissionResult => self.handle_submission_key(key),
+            AppState::Submitting => {} // Ignore keys while submitting
+        }
+    }
+
+    fn handle_submission_key(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Char('q') | KeyCode::Char('b') | KeyCode::Esc => {
+                self.state = AppState::ProblemDetail;
+                self.submission_view = None;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                if let Some(ref mut view) = self.submission_view {
+                    let content_height = view.max_scroll(20);
+                    view.scroll_down(1, content_height);
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if let Some(ref mut view) = self.submission_view {
+                    view.scroll_up(1);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -309,7 +350,96 @@ impl TuiApp {
             KeyCode::Char('e') => {
                 self.open_in_editor().await;
             }
+            KeyCode::Char('t') => {
+                // Run test cases - same as submit for LeetCode's API
+                self.submit_code(false).await;
+            }
+            KeyCode::Char('s') => {
+                // Submit code
+                self.submit_code(true).await;
+            }
             _ => {}
+        }
+    }
+
+    async fn submit_code(&mut self, _is_submit: bool) {
+        // Get current problem slug
+        let problem_slug = if let Some(ref view) = self.problem_view {
+            view.get_content().title_slug.clone()
+        } else {
+            return;
+        };
+
+        // Get config
+        let config_manager = match ConfigManager::new() {
+            Ok(cm) => cm,
+            Err(_) => return,
+        };
+
+        let config = match config_manager.load_config() {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+
+        // Get the problem ID and read solution file
+        let content = if let Some(ref view) = self.problem_view {
+            view.get_content()
+        } else {
+            return;
+        };
+
+        let solution_path = config_manager.solution_path(
+            &content.question_id,
+            &content.title_slug,
+            &config.default_language,
+        );
+
+        let code = match std::fs::read_to_string(&solution_path) {
+            Ok(code) => code,
+            Err(_) => return,
+        };
+
+        // Show submitting state
+        self.state = AppState::Submitting;
+
+        // Submit code
+        match self
+            .client
+            .submit_code(&problem_slug, &config.default_language, &code)
+            .await
+        {
+            Ok(result) => {
+                // Poll for submission details
+                let mut attempts = 0;
+                let max_attempts = 30;
+
+                while attempts < max_attempts {
+                    tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+
+                    match self
+                        .client
+                        .get_submission_details(result.submission_id)
+                        .await
+                    {
+                        Ok(details) => {
+                            if details.status_code != "PENDING" && details.status_code != "QUEUED" {
+                                self.submission_view = Some(SubmissionView::new(details));
+                                self.state = AppState::SubmissionResult;
+                                return;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+
+                    attempts += 1;
+                }
+
+                // Timeout - go back to problem view
+                self.state = AppState::ProblemDetail;
+            }
+            Err(_) => {
+                self.state = AppState::ProblemDetail;
+            }
         }
     }
 

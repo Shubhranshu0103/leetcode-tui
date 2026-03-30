@@ -137,7 +137,7 @@ impl ProblemView {
 
         // Footer with keybindings
         let footer_text =
-            "j/k: scroll | o: open in browser | y: copy URL | e: open editor | b: back";
+            "j/k: scroll | o: open browser | y: copy URL | e: editor | t: test | s: submit | b: back";
         let footer = Paragraph::new(footer_text)
             .style(Style::default().fg(Color::Gray))
             .block(
