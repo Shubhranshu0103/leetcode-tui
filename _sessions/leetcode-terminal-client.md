@@ -39,3 +39,10 @@ Prompt file: _ralph/leetcode-terminal-client.md
 - Tests skip gracefully when no credentials available
 - All backpressure checks passing
 
+## Commit (2026-03-30) — step 4: Problem browser TUI
+
+- Paginated problem list with columns
+- Vim-style navigation
+- Search and difficulty filter
+- All backpressure checks passing
+

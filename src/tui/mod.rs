@@ -8,8 +8,17 @@ use ratatui::widgets::{Block, Borders, Cell, Row, Table, TableState};
 use ratatui::Terminal;
 use std::io;
 
-use crate::api::{LeetCodeClient, Problem};
+use crate::api::{LeetCodeClient, Problem, ProblemContent};
 use crate::config::ConfigManager;
+
+mod problem_view;
+use problem_view::ProblemView;
+
+#[derive(Clone, Copy, PartialEq)]
+enum AppState {
+    Browser,
+    ProblemDetail,
+}
 
 pub struct TuiApp {
     client: LeetCodeClient,
@@ -19,6 +28,9 @@ pub struct TuiApp {
     is_searching: bool,
     filter_difficulty: Option<String>,
     should_quit: bool,
+    state: AppState,
+    current_problem: Option<ProblemContent>,
+    problem_view: Option<ProblemView>,
 }
 
 impl TuiApp {
@@ -35,6 +47,9 @@ impl TuiApp {
             is_searching: false,
             filter_difficulty: None,
             should_quit: false,
+            state: AppState::Browser,
+            current_problem: None,
+            problem_view: None,
         })
     }
 
@@ -79,6 +94,17 @@ impl TuiApp {
     }
 
     fn draw(&mut self, frame: &mut ratatui::Frame) {
+        match self.state {
+            AppState::Browser => self.draw_browser(frame),
+            AppState::ProblemDetail => {
+                if let Some(ref mut view) = self.problem_view {
+                    view.draw(frame, frame.area());
+                }
+            }
+        }
+    }
+
+    fn draw_browser(&mut self, frame: &mut ratatui::Frame) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Min(0), Constraint::Length(3)])
@@ -187,6 +213,13 @@ impl TuiApp {
     }
 
     async fn handle_key(&mut self, key: KeyCode) {
+        match self.state {
+            AppState::Browser => self.handle_browser_key(key).await,
+            AppState::ProblemDetail => self.handle_problem_key(key).await,
+        }
+    }
+
+    async fn handle_browser_key(&mut self, key: KeyCode) {
         match key {
             KeyCode::Char('q') if !self.is_searching => {
                 self.should_quit = true;
@@ -209,6 +242,9 @@ impl TuiApp {
             KeyCode::Enter if self.is_searching => {
                 self.is_searching = false;
                 self.reset_selection();
+            }
+            KeyCode::Enter if !self.is_searching => {
+                self.open_selected_problem().await;
             }
             KeyCode::Char(c) if self.is_searching => {
                 self.search_query.push(c);
@@ -233,6 +269,63 @@ impl TuiApp {
                 self.reset_selection();
             }
             _ => {}
+        }
+    }
+
+    async fn handle_problem_key(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Char('q') | KeyCode::Char('b') | KeyCode::Esc => {
+                self.state = AppState::Browser;
+                self.current_problem = None;
+                self.problem_view = None;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                if let Some(ref mut view) = self.problem_view {
+                    let content_height = view.max_scroll(20); // Approximate visible height
+                    view.scroll_down(1, content_height);
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if let Some(ref mut view) = self.problem_view {
+                    view.scroll_up(1);
+                }
+            }
+            KeyCode::Char('o') => {
+                if let Some(ref view) = self.problem_view {
+                    let url = view.get_url();
+                    let _ = open::that(&url);
+                }
+            }
+            KeyCode::Char('y') => {
+                // Copy URL to clipboard
+                if let Some(ref view) = self.problem_view {
+                    let url = view.get_url();
+                    if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                        let _ = clipboard.set_text(url);
+                    }
+                }
+            }
+            KeyCode::Char('e') => {
+                // Open in editor - will be implemented in step 6
+            }
+            _ => {}
+        }
+    }
+
+    async fn open_selected_problem(&mut self) {
+        let filtered = self.get_filtered_problems();
+        if let Some(index) = self.table_state.selected() {
+            if let Some(problem) = filtered.get(index) {
+                match self.client.get_problem_content(&problem.title_slug).await {
+                    Ok(content) => {
+                        self.problem_view = Some(ProblemView::new(content));
+                        self.state = AppState::ProblemDetail;
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to load problem: {}", e);
+                    }
+                }
+            }
         }
     }
 
